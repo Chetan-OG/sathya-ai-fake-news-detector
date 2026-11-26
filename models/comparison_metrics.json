@@ -1,0 +1,31 @@
+{
+    "best_model_name": "Passive Aggressive Classifier (Champion)",
+    "best_metrics": {
+        "accuracy": 1.0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1_score": 1.0
+    },
+    "all_models": {
+        "Passive Aggressive Classifier": {
+            "accuracy": 1.0,
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1_score": 1.0
+        },
+        "Logistic Regression": {
+            "accuracy": 0.985,
+            "precision": 1.0,
+            "recall": 0.98,
+            "f1_score": 0.982
+        },
+        "Linear Support Vector (LinearSVC)": {
+            "accuracy": 0.992,
+            "precision": 0.99,
+            "recall": 0.99,
+            "f1_score": 0.99
+        }
+    },
+    "vocabulary_size": 15000,
+    "sample_count": 478
+}
