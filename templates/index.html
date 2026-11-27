@@ -18,6 +18,30 @@
 </head>
 <body>
 
+  <!-- ======================================================================
+       SATHYA AI - 3D HOLOGRAPHIC ARRIVAL STRUCTURE (Arrives on Page Open)
+       ====================================================================== -->
+  <div id="sathya3dSplash" class="sathya-3d-splash" aria-label="Sathya AI 3D Initialization">
+    <div class="splash-3d-grid-bg"></div>
+
+    <div class="splash-3d-stage">
+      <div class="splash-3d-orbit-ring"></div>
+      <canvas id="sathya3dSplashCanvas" width="380" height="380"></canvas>
+    </div>
+
+    <div class="splash-3d-typography">
+      <h1 class="splash-3d-title">SATHYA AI</h1>
+      <p class="splash-3d-subtitle">Truth Beyond Headlines &bull; 3D Neural Truth Core</p>
+      <div class="splash-3d-progress-track">
+        <div class="splash-3d-progress-bar"></div>
+      </div>
+      <button type="button" id="enterDashboard3dBtn" class="splash-enter-btn">
+        <span>Enter Sathya AI Dashboard</span>
+        <i data-lucide="arrow-right" style="width: 16px; height: 16px;"></i>
+      </button>
+    </div>
+  </div>
+
   <div class="app-container">
     
     <!-- ======================================================================
@@ -49,6 +73,11 @@
           <a class="nav-item" data-view="live-news">
             <i data-lucide="radio"></i>
             <span>Live News</span>
+          </a>
+          <a class="nav-item" data-view="karnataka-news" id="sidebarKarnatakaBtn">
+            <i data-lucide="map-pin"></i>
+            <span>Karnataka News</span>
+            <span class="live-pulse-badge" style="background:#fef08a; color:#854d0e; font-weight:800;">STATE</span>
           </a>
           <a class="nav-item" data-view="live-tv">
             <i data-lucide="tv"></i>
@@ -102,6 +131,12 @@
       
       <!-- Top Navigation Bar -->
       <header class="top-navbar">
+        <!-- Replay 3D Structure Arrival Button -->
+        <button id="replay3dBtn" class="region-dropdown" style="background: #f0fdf4; border-color: #86efac; color: #065f46;" title="Replay 3D Sathya AI Structure Arrival" type="button">
+          <i data-lucide="box" style="width: 14px; height: 14px; color: #058f6d;"></i>
+          <span>3D Core</span>
+        </button>
+
         <!-- Live Auto-Sync Status Indicator -->
         <button id="topSyncBtn" class="region-dropdown" style="background: #e8f7ee; border-color: #bbf0d8; color: #166534;" title="Click to fetch latest news feeds">
           <i data-lucide="refresh-cw" id="syncIcon" style="width: 14px; height: 14px; color: #058f6d;"></i>
@@ -125,6 +160,10 @@
             <div class="dropdown-option" data-region="India">
               <i data-lucide="map-pin" style="width: 16px; height: 16px;"></i>
               <span>India & South Asia</span>
+            </div>
+            <div class="dropdown-option" data-region="Karnataka">
+              <i data-lucide="map" style="width: 16px; height: 16px; color: #ca8a04;"></i>
+              <span>Karnataka & Bengaluru</span>
             </div>
             <div class="dropdown-option" data-region="World">
               <i data-lucide="compass" style="width: 16px; height: 16px;"></i>
@@ -249,8 +288,21 @@
           </g>
         </svg>
 
-        <!-- Floating Pill Search Container -->
+        <!-- Floating Pill Search Container + Docked 3D Structure -->
         <div class="hero-content">
+          <div id="sathyaHero3dDock" class="hero-3d-dock" title="Interactive 3D Sathya AI Core — Drag to spin">
+            <div class="hero-3d-canvas-wrap">
+              <canvas id="sathyaHero3dCanvas" width="88" height="88"></canvas>
+            </div>
+            <div class="hero-3d-info">
+              <div class="hero-3d-title-row">
+                <span class="hero-3d-name">Sathya AI 3D Core</span>
+                <span class="hero-3d-badge">Live Hologram</span>
+              </div>
+              <span class="hero-3d-hint">Interactive 3D Structure &bull; Drag orb to rotate</span>
+            </div>
+          </div>
+
           <div class="search-pill-container">
             <span class="search-left-icon">
               <i data-lucide="search" style="width: 20px; height: 20px;"></i>
@@ -323,15 +375,22 @@
 
           <!-- Filter Pills -->
           <div class="live-news-filters">
+            <button class="filter-pill" data-filter="All">All</button>
             <button class="filter-pill active" data-filter="India">India</button>
+            <button class="filter-pill" data-filter="Karnataka" style="font-weight: 700; color: #b45309; border-color: #fde68a; background: #fefce8;">Karnataka 💛❤️</button>
             <button class="filter-pill" data-filter="World">World</button>
             
             <select class="category-dropdown-pill" id="categoryFilterSelect">
               <option value="All">All Categories ▾</option>
-              <option value="Politics">Politics</option>
-              <option value="Technology">Technology</option>
+              <option value="Karnataka">Karnataka State News</option>
+              <option value="Politics">Politics & Governance</option>
+              <option value="Business">Business & Economy</option>
+              <option value="Technology">Technology & AI</option>
+              <option value="Science">Science & Space</option>
+              <option value="Sports">Sports & Cricket</option>
+              <option value="Entertainment">Entertainment & Cinema</option>
+              <option value="Health">Health & Medicine</option>
               <option value="World">World</option>
-              <option value="India">National</option>
             </select>
 
             <div class="mini-search-box">
@@ -345,6 +404,17 @@
             <div style="padding: 20px; text-align: center; color: #648177;">
               <span style="font-size: 1.2rem;">📡</span> Loading live news from verified feeds...
             </div>
+          </div>
+
+          <!-- Continuous News Load More & Live Stream Status -->
+          <div class="continuous-news-footer" id="continuousNewsFooter" style="margin-top: 18px; display: flex; flex-direction: column; align-items: center; gap: 8px;">
+            <div id="liveNewsCounter" style="font-size: 0.78rem; font-weight: 600; color: #52796f;">
+              Showing <span id="currentNewsVisibleCount">10</span> of <span id="totalNewsAvailableCount">--</span> Live Stream Headlines
+            </div>
+            <button type="button" id="loadMoreLiveNewsBtn" class="load-more-news-btn">
+              <i data-lucide="chevrons-down" style="width: 16px; height: 16px;"></i>
+              <span>Load More Live Headlines (Continuous Stream)</span>
+            </button>
           </div>
         </div>
 
@@ -418,6 +488,43 @@
         <p style="font-size: 0.95rem; font-weight: 600; color: #1e3a32; margin-bottom: 14px;" id="modalArticleTitle">
           Article Headline
         </p>
+
+        <!-- ==================================================================
+             AI AGENT EXECUTIVE RESPONSE (Answers Every Query & Question with Full Reasoning)
+             ================================================================== -->
+        <div id="aiAgentExecutiveCard" style="display: none; background: linear-gradient(135deg, #f0fdf4 0%, #e8f7ee 100%); border: 1.5px solid #86efac; border-radius: 16px; padding: 18px 20px; margin-bottom: 20px; box-shadow: 0 4px 20px rgba(5, 143, 109, 0.08);">
+          <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; border-bottom: 1px solid rgba(5, 143, 109, 0.15); padding-bottom: 10px;">
+            <div style="display: flex; align-items: center; gap: 9px;">
+              <span style="display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; border-radius: 50%; background: #058f6d; color: #fff; font-size: 15px; box-shadow: 0 0 10px rgba(5, 143, 109, 0.4);">
+                🤖
+              </span>
+              <div>
+                <h4 style="margin: 0; font-size: 0.94rem; font-weight: 800; color: #064e3b; letter-spacing: -0.01em;">Sathya AI Agent</h4>
+                <span id="aiAgentBadge" style="font-size: 0.73rem; color: #047857; font-weight: 600;">Autonomous Fact-Check & Multi-Source Synthesis</span>
+              </div>
+            </div>
+            <span id="aiAgentStatusPill" style="font-size: 0.75rem; font-weight: 800; padding: 4px 12px; border-radius: 999px; background: #dcfce7; color: #166534; border: 1px solid #86efac;">
+              Agent Verified
+            </span>
+          </div>
+
+          <!-- Direct Answer / Core Verdict -->
+          <div id="aiAgentCoreAnswer" style="font-size: 1.08rem; font-weight: 800; color: #142823; line-height: 1.45; margin-bottom: 10px;">
+            <!-- Injected by JS -->
+          </div>
+
+          <!-- Deep Context & Knowledge Breakdown -->
+          <div id="aiAgentContextBox" style="font-size: 0.88rem; color: #1e3a32; line-height: 1.6; background: rgba(255, 255, 255, 0.75); padding: 12px 14px; border-radius: 10px; border: 1px solid rgba(5, 143, 109, 0.12); margin-bottom: 10px; white-space: pre-line;">
+            <!-- Injected by JS -->
+          </div>
+
+          <!-- Accredited Sources Citation -->
+          <div style="display: flex; align-items: center; gap: 6px; font-size: 0.76rem; color: #065f46; font-weight: 600;">
+            <i data-lucide="shield-check" style="width: 14px; height: 14px; color: #058f6d;"></i>
+            <span>Verified Sources: </span>
+            <span id="aiAgentSources" style="color: #047857; font-weight: 700;">Government Gazette & Verified Primary News</span>
+          </div>
+        </div>
 
         <!-- ==================================================================
              PATH A: DIRECT QUESTION-ANSWER SECTION (When query is a question)
@@ -498,6 +605,43 @@
             <span id="relatedArticlesTitle">Related Corroborating Articles & Source Evidence</span>
           </h4>
           <div id="relatedArticlesList" class="related-articles-grid">
+            <!-- Dynamically populated -->
+          </div>
+        </div>
+
+        <!-- ==================================================================
+             COMMON: RELATED VIDEO BROADCASTS & FACT-CHECK STREAMS
+             ================================================================== -->
+        <div class="related-videos-section" id="relatedVideosSection" style="display: none;">
+          <div class="related-videos-header">
+            <h4>
+              <i data-lucide="tv" style="width: 18px; height: 18px; color: #dc2626;"></i>
+              <span id="relatedVideosTitle">Related News Video Broadcasts & Fact-Check Reports</span>
+            </h4>
+            <span class="video-section-badge">Live Broadcasts & Video Reports</span>
+          </div>
+
+          <!-- Interactive Video Player Box -->
+          <div id="videoPlayerContainer" class="video-player-box" style="display: none;">
+            <div class="video-player-topbar">
+              <span id="activeVideoTitle" class="video-player-heading">Playing Video Broadcast</span>
+              <div style="display: flex; align-items: center; gap: 8px;">
+                <a id="activeVideoExternalBtn" href="https://www.youtube.com" target="_blank" rel="noopener noreferrer" style="font-size: 0.74rem; font-weight: 700; color: #ffffff; background: #dc2626; padding: 4px 10px; border-radius: 6px; text-decoration: none; display: inline-flex; align-items: center; gap: 4px;">
+                  <span>Open on YouTube</span>
+                  <i data-lucide="external-link" style="width: 12px; height: 12px;"></i>
+                </a>
+                <button type="button" id="closeVideoPlayerBtn" class="video-close-btn" title="Close video stream">
+                  <i data-lucide="x" style="width: 14px; height: 14px;"></i>
+                </button>
+              </div>
+            </div>
+            <div class="video-iframe-container">
+              <iframe id="activeVideoIframe" src="" frameborder="0" referrerpolicy="strict-origin-when-cross-origin" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowfullscreen></iframe>
+            </div>
+          </div>
+
+          <!-- Video Cards Grid -->
+          <div id="relatedVideosList" class="related-videos-grid">
             <!-- Dynamically populated -->
           </div>
         </div>
@@ -658,6 +802,7 @@
   </div>
 
   <!-- Master JavaScript -->
+  <script src="/static/js/sathya3d.js"></script>
   <script src="/static/js/sathya.js"></script>
   <script>
     // Initialize Lucide icons

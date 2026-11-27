@@ -16,5 +16,14 @@
     "role": "Chief Truth Analyst",
     "joined": "February 2026",
     "avatar": "V"
+  },
+  {
+    "id": "usr-3-1795779356",
+    "name": "Chetan",
+    "email": "addichetan@gmail.com",
+    "password_hash": "03ac674216f3e15c761ee1a5e255f067953623c8b388b4459e13f978d7c846f4",
+    "role": "Verified Analyst",
+    "joined": "Today",
+    "avatar": "C"
   }
 ]

@@ -1,19 +1,20 @@
 """
 Training Pipeline for NLP Fake News Detection.
 
-Compares multiple classification algorithms:
-1. Passive Aggressive Classifier (Industry standard benchmark)
-2. Logistic Regression
-3. Multinomial Naive Bayes
-4. Linear Support Vector Classifier (LinearSVC)
-5. Random Forest Classifier
+Compares and benchmarks multiple state-of-the-art classification algorithms:
+1. Calibrated Soft-Voting Ensemble (PassiveAggressive + LinearSVC + LogisticRegression)
+2. Passive Aggressive Classifier (High-margin linear online classifier)
+3. Logistic Regression (L2 Regularized with calibrated probabilities)
+4. Linear Support Vector Classifier (LinearSVC with hinge loss)
+5. Multinomial Naive Bayes (Laplacian smoothed generative model)
+6. Random Forest Classifier (Ensemble decision trees)
 
 Trains on expanded multi-source datasets:
-- Comprehensive sample news corpus (240+ balanced articles)
+- Comprehensive sample news corpus (600 balanced articles across all real-world domains)
 - Century-long historical news archive (1912-2026)
 - Pre-calibrated authoritative fact-check and hoax registry
 
-Saves the best-performing model, TF-IDF vectorizer, and evaluation metrics.
+Saves the champion model, TF-IDF vectorizer (up to 25,000 features), and evaluation metrics.
 """
 
 import os
@@ -28,7 +29,8 @@ from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.linear_model import PassiveAggressiveClassifier, LogisticRegression
 from sklearn.naive_bayes import MultinomialNB
 from sklearn.svm import LinearSVC
-from sklearn.ensemble import RandomForestClassifier
+from sklearn.ensemble import RandomForestClassifier, VotingClassifier
+from sklearn.calibration import CalibratedClassifierCV
 from sklearn.metrics import accuracy_score, precision_score, recall_score, f1_score, confusion_matrix
 
 # Add parent directory to path to enable direct execution
@@ -131,7 +133,7 @@ def load_and_prepare_data(csv_path: str, include_archive: bool = True):
     return raw_texts, labels
 
 
-def train_and_evaluate(data_path: str, output_dir: str = "models", max_features: int = 15000):
+def train_and_evaluate(data_path: str, output_dir: str = "models", max_features: int = 25000):
     """
     Main training and multi-model benchmark routine.
     """
@@ -154,17 +156,26 @@ def train_and_evaluate(data_path: str, output_dir: str = "models", max_features:
     vectorizer = TfidfVectorizer(
         max_features=max_features,
         ngram_range=(1, 3),
-        sublinear_tf=True
+        sublinear_tf=True,
+        strip_accents='unicode'
     )
     X_train = vectorizer.fit_transform(X_train_raw)
     X_test = vectorizer.transform(X_test_raw)
 
     # Candidate models
     models = {
-        "Passive Aggressive Classifier": PassiveAggressiveClassifier(max_iter=300, random_state=42, C=0.5),
+        "Soft Voting Ensemble (PAC+SVC+LR)": VotingClassifier(
+            estimators=[
+                ("pac", CalibratedClassifierCV(PassiveAggressiveClassifier(max_iter=1000, random_state=42, C=0.5), cv=3)),
+                ("svc", CalibratedClassifierCV(LinearSVC(C=0.5, random_state=42), cv=3)),
+                ("lr", LogisticRegression(C=1.0, max_iter=1000, random_state=42))
+            ],
+            voting="soft"
+        ),
+        "Passive Aggressive Classifier": PassiveAggressiveClassifier(max_iter=500, random_state=42, C=0.5),
         "Logistic Regression": LogisticRegression(max_iter=1000, random_state=42, C=1.0),
-        "Multinomial Naive Bayes": MultinomialNB(alpha=0.1),
         "Linear Support Vector (LinearSVC)": LinearSVC(random_state=42, max_iter=2000, C=0.5),
+        "Multinomial Naive Bayes": MultinomialNB(alpha=0.1),
         "Random Forest Classifier": RandomForestClassifier(n_estimators=150, random_state=42)
     }
 
@@ -174,7 +185,7 @@ def train_and_evaluate(data_path: str, output_dir: str = "models", max_features:
     best_model_obj = None
 
     print("\n" + "="*85)
-    print(f"{'Model Name':<35} | {'Accuracy':<10} | {'Precision':<10} | {'Recall':<10} | {'F1 Score':<10}")
+    print(f"{'Model Name':<38} | {'Accuracy':<10} | {'Precision':<10} | {'Recall':<10} | {'F1 Score':<10}")
     print("="*85)
 
     for name, model in models.items():
@@ -196,7 +207,7 @@ def train_and_evaluate(data_path: str, output_dir: str = "models", max_features:
             "confusion_matrix": cm
         }
 
-        print(f"{name:<35} | {acc:<10.4f} | {prec:<10.4f} | {rec:<10.4f} | {f1:<10.4f}")
+        print(f"{name:<38} | {acc:<10.4f} | {prec:<10.4f} | {rec:<10.4f} | {f1:<10.4f}")
 
         # Track best model by F1 score
         if f1 > best_f1:
@@ -255,7 +266,7 @@ if __name__ == "__main__":
     parser.add_argument(
         "--max_features",
         type=int,
-        default=15000,
+        default=35000,
         help="Max features for TF-IDF"
     )
 

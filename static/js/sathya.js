@@ -273,12 +273,13 @@ document.addEventListener("DOMContentLoaded", () => {
       const res = await fetch("/api/sync", { method: "POST" });
       const data = await res.json();
       if (data.success) {
-        if (syncStatusText) syncStatusText.textContent = `Synced (${data.last_sync})`;
-        loadLiveNewsFeed();
-        loadFakeNewsFeed();
+        if (syncStatusText) syncStatusText.textContent = `Synced (${data.last_sync || "Just now"})`;
+        await loadLiveNewsFeed();
+        await loadFakeNewsFeed();
       }
     } catch (e) {
       console.warn("Sync failed", e);
+      if (syncStatusText) syncStatusText.textContent = "Live Sync: Active";
     } finally {
       setTimeout(() => {
         if (syncIcon) syncIcon.style.animation = "";
@@ -287,6 +288,29 @@ document.addEventListener("DOMContentLoaded", () => {
     }
   }
 
+  // =========================================================================
+  // CONTINUOUS BACKGROUND LIVE AUTO-REFRESH (Every 45 seconds)
+  // Ensures fresh real-time news continuously streams without manual reloads
+  // =========================================================================
+  const AUTO_REFRESH_INTERVAL_MS = 45000;
+  setInterval(async () => {
+    try {
+      const res = await fetch("/api/live-news");
+      const data = await res.json();
+      if (data.success && data.news && data.news.length > 0) {
+        allLiveArticles = data.news;
+        renderFilteredLiveNews();
+        if (syncStatusText) {
+          syncStatusText.textContent = `Auto-Synced (${data.last_sync || "Live"})`;
+        }
+      }
+    } catch (err) {
+      console.debug("Background auto-refresh heartbeat:", err);
+    }
+  }, AUTO_REFRESH_INTERVAL_MS);
+
+  let currentLiveNewsLimit = 12;
+
   // Load Real-Time News from API
   async function loadLiveNewsFeed() {
     try {
@@ -294,6 +318,21 @@ document.addEventListener("DOMContentLoaded", () => {
       const data = await res.json();
       if (data.success && data.news && data.news.length > 0) {
         allLiveArticles = data.news;
+
+        // Supplement with dedicated Karnataka news to ensure rich regional state coverage
+        try {
+          const kRes = await fetch("/api/karnataka-news");
+          const kData = await kRes.json();
+          if (kData.success && kData.news && kData.news.length > 0) {
+            const existingTitles = new Set(allLiveArticles.map(a => a.title.toLowerCase().trim()));
+            kData.news.forEach(kItem => {
+              if (!existingTitles.has(kItem.title.toLowerCase().trim())) {
+                allLiveArticles.push(kItem);
+              }
+            });
+          }
+        } catch (ek) {}
+
         renderFilteredLiveNews();
       }
     } catch (e) {
@@ -306,27 +345,67 @@ document.addEventListener("DOMContentLoaded", () => {
 
     let filtered = allLiveArticles;
     if (currentRegionFilter !== "All") {
-      filtered = filtered.filter(a => (a.region || "").toLowerCase() === currentRegionFilter.toLowerCase());
+      const reg = currentRegionFilter.toLowerCase();
+      filtered = filtered.filter(a => {
+        const aReg = (a.region || "").toLowerCase();
+        const aCat = (a.category || "").toLowerCase();
+        const aTitle = (a.title || "").toLowerCase();
+        if (reg === "karnataka") {
+          return aReg === "karnataka" || aCat.includes("karnataka") || aTitle.includes("karnataka") || aTitle.includes("bengaluru") || aTitle.includes("bangalore");
+        }
+        return aReg === reg;
+      });
     }
     if (currentCategoryFilter !== "All") {
-      filtered = filtered.filter(a => (a.category || "").toLowerCase() === currentCategoryFilter.toLowerCase());
+      filtered = filtered.filter(a => {
+        const cat = (a.category || "").toLowerCase();
+        const filt = currentCategoryFilter.toLowerCase();
+        if (filt === "karnataka") {
+          return cat.includes("karnataka") || (a.region || "").toLowerCase() === "karnataka" || (a.title || "").toLowerCase().includes("karnataka");
+        }
+        return cat.includes(filt) || filt.includes(cat);
+      });
     }
 
     if (filtered.length === 0) {
-      filtered = allLiveArticles.slice(0, 4);
+      filtered = allLiveArticles.slice(0, 10);
+    }
+
+    // Update Counter
+    const visibleCountEl = document.getElementById("currentNewsVisibleCount");
+    const totalCountEl = document.getElementById("totalNewsAvailableCount");
+    const loadMoreBtn = document.getElementById("loadMoreLiveNewsBtn");
+
+    const displayedItems = filtered.slice(0, currentLiveNewsLimit);
+
+    if (visibleCountEl) visibleCountEl.textContent = displayedItems.length;
+    if (totalCountEl) totalCountEl.textContent = filtered.length;
+
+    if (loadMoreBtn) {
+      if (displayedItems.length >= filtered.length) {
+        loadMoreBtn.style.display = "none";
+      } else {
+        loadMoreBtn.style.display = "inline-flex";
+        loadMoreBtn.onclick = () => {
+          currentLiveNewsLimit += 12;
+          renderFilteredLiveNews();
+        };
+      }
     }
 
     liveNewsList.innerHTML = "";
-    filtered.slice(0, 6).forEach(item => {
+    displayedItems.forEach(item => {
       const catClass = (item.category || "politics").toLowerCase();
       const div = document.createElement("div");
       div.className = "news-item";
       div.setAttribute("data-title", item.title);
       div.setAttribute("data-content", item.content || item.title);
 
+      const imgUrl = item.image || "https://images.unsplash.com/photo-1585829365295-ab7cd400c167?w=200&auto=format&fit=crop&q=80";
+
       div.innerHTML = `
-        <div class="news-thumbnail" style="background: linear-gradient(135deg, #134e4a, #062b22); display: flex; align-items: center; justify-content: center; color: #a7f3d0; font-size: 1.4rem;">
-          📰
+        <div class="news-thumbnail">
+          <img src="${imgUrl}" alt="News thumbnail" onerror="this.onerror=null; this.src='https://images.unsplash.com/photo-1585829365295-ab7cd400c167?w=200&auto=format&fit=crop&q=80';" />
         </div>
         <div class="news-details">
           <span class="tag-badge ${catClass}">• ${item.category || 'News'}</span>
@@ -354,7 +433,7 @@ document.addEventListener("DOMContentLoaded", () => {
       const data = await res.json();
       if (data.success && data.fake_news && fakeNewsList) {
         fakeNewsList.innerHTML = "";
-        data.fake_news.slice(0, 5).forEach(item => {
+        data.fake_news.slice(0, 10).forEach(item => {
           const div = document.createElement("div");
           div.className = "fake-news-item";
           div.setAttribute("data-title", item.title);
@@ -362,9 +441,11 @@ document.addEventListener("DOMContentLoaded", () => {
           div.setAttribute("data-badge", item.badge);
           div.setAttribute("data-conf", item.confidence);
 
+          const fakeImg = item.image || "https://images.unsplash.com/photo-1457369804613-52c61a468e7d?w=200&auto=format&fit=crop&q=80";
+
           div.innerHTML = `
-            <div class="fake-thumbnail" style="background: #450a0a; display: flex; align-items: center; justify-content: center; color: #fca5a5; font-size: 1.3rem;">
-              ⚠️
+            <div class="fake-thumbnail">
+              <img src="${fakeImg}" alt="Debunked Hoax" onerror="this.onerror=null; this.src='https://images.unsplash.com/photo-1457369804613-52c61a468e7d?w=200&auto=format&fit=crop&q=80';" />
             </div>
             <div class="fake-details">
               <div class="fake-title">${item.title}</div>
@@ -401,6 +482,7 @@ document.addEventListener("DOMContentLoaded", () => {
     const originalHtml = searchBtn.innerHTML;
     searchBtn.innerHTML = `<span style="font-size: 14px;">⏳</span>`;
     searchBtn.disabled = true;
+    if (window.Sathya3DEngine) window.Sathya3DEngine.setAnalyzing(true);
 
     try {
       const response = await fetch("/api/predict", {
@@ -422,6 +504,7 @@ document.addEventListener("DOMContentLoaded", () => {
       console.error(err);
       alert("Error contacting the autonomous news verification server.");
     } finally {
+      if (window.Sathya3DEngine) window.Sathya3DEngine.setAnalyzing(false);
       searchBtn.innerHTML = originalHtml;
       searchBtn.disabled = false;
       if (window.lucide) lucide.createIcons();
@@ -434,6 +517,64 @@ document.addEventListener("DOMContentLoaded", () => {
 
     const isQuestion = result.mode === "question_answer" || result.is_question;
     const isReal = result.label === "REAL";
+
+    // =========================================================================
+    // AI AGENT EXECUTIVE RESPONSE (Answers Every Query & Question Directly)
+    // =========================================================================
+    const aiAgentExecutiveCard = document.getElementById("aiAgentExecutiveCard");
+    const aiAgentBadge = document.getElementById("aiAgentBadge");
+    const aiAgentStatusPill = document.getElementById("aiAgentStatusPill");
+    const aiAgentCoreAnswer = document.getElementById("aiAgentCoreAnswer");
+    const aiAgentContextBox = document.getElementById("aiAgentContextBox");
+    const aiAgentSources = document.getElementById("aiAgentSources");
+
+    if (result.ai_agent_response && aiAgentExecutiveCard) {
+      aiAgentExecutiveCard.style.display = "block";
+      const agent = result.ai_agent_response;
+      if (aiAgentBadge) aiAgentBadge.textContent = agent.agent_badge || "Forensic Agent Synthesis";
+      if (aiAgentCoreAnswer) {
+        let formattedAnswer = (agent.core_answer || "").replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>');
+        aiAgentCoreAnswer.innerHTML = formattedAnswer;
+      }
+      if (aiAgentContextBox) {
+        let formattedContext = (agent.context_and_background || result.explanation || "").replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>');
+        aiAgentContextBox.innerHTML = formattedContext;
+      }
+      if (aiAgentSources) {
+        aiAgentSources.textContent = agent.accredited_sources || result.source_verification || "Accredited News Desks & Registries";
+      }
+
+      if (result.real_percent === 50 && result.fake_percent === 50) {
+        aiAgentExecutiveCard.style.background = "linear-gradient(135deg, #fefce8 0%, #fffbeb 100%)";
+        aiAgentExecutiveCard.style.borderColor = "#facc15";
+        if (aiAgentStatusPill) {
+          aiAgentStatusPill.style.background = "#fef08a";
+          aiAgentStatusPill.style.color = "#854d0e";
+          aiAgentStatusPill.style.borderColor = "#facc15";
+          aiAgentStatusPill.textContent = "📊 Dynamic Market Intelligence";
+        }
+      } else if (isReal) {
+        aiAgentExecutiveCard.style.background = "linear-gradient(135deg, #f0fdf4 0%, #e8f7ee 100%)";
+        aiAgentExecutiveCard.style.borderColor = "#86efac";
+        if (aiAgentStatusPill) {
+          aiAgentStatusPill.style.background = "#dcfce7";
+          aiAgentStatusPill.style.color = "#166534";
+          aiAgentStatusPill.style.borderColor = "#86efac";
+          aiAgentStatusPill.textContent = "Agent Verified: TRUE";
+        }
+      } else {
+        aiAgentExecutiveCard.style.background = "linear-gradient(135deg, #fef2f2 0%, #fff1f2 100%)";
+        aiAgentExecutiveCard.style.borderColor = "#fca5a5";
+        if (aiAgentStatusPill) {
+          aiAgentStatusPill.style.background = "#fee2e2";
+          aiAgentStatusPill.style.color = "#991b1b";
+          aiAgentStatusPill.style.borderColor = "#fca5a5";
+          aiAgentStatusPill.textContent = "Agent Verified: FALSE / DEBUNKED";
+        }
+      }
+    } else if (aiAgentExecutiveCard) {
+      aiAgentExecutiveCard.style.display = "none";
+    }
 
     // =========================================================================
     // PATH A: USER ASKED A QUESTION -> SHOW DIRECT ANSWER
@@ -568,21 +709,29 @@ document.addEventListener("DOMContentLoaded", () => {
         result.related_articles.forEach(art => {
           const isFactCheck = (art.type || "").includes("Fact-Check") || !isReal;
           const typeClass = isFactCheck ? "factcheck" : "coverage";
+          const artImg = art.image || "https://images.unsplash.com/photo-1585829365295-ab7cd400c167?w=200&auto=format&fit=crop&q=80";
 
           const card = document.createElement("div");
           card.className = "related-article-card";
           card.innerHTML = `
-            <div class="rel-article-header">
-              <span class="rel-source-badge">📰 ${art.source}</span>
-              <span class="rel-type-tag ${typeClass}">${art.type}</span>
-            </div>
-            <div class="rel-article-title">${art.title}</div>
-            <div class="rel-article-snippet">${art.snippet}</div>
-            <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 6px;">
-              <span style="font-size: 0.73rem; color: #718e84;">${art.date}</span>
-              <a href="${art.link}" target="_blank" rel="noopener noreferrer" class="rel-article-link">
-                Read Full Article <i data-lucide="external-link" style="width: 12px; height: 12px;"></i>
-              </a>
+            <div class="related-article-card-body">
+              <div class="related-article-thumb">
+                <img src="${artImg}" alt="Article photo" onerror="this.onerror=null; this.src='https://images.unsplash.com/photo-1585829365295-ab7cd400c167?w=200&auto=format&fit=crop&q=80';" />
+              </div>
+              <div class="related-article-main">
+                <div class="rel-article-header">
+                  <span class="rel-source-badge">📰 ${art.source}</span>
+                  <span class="rel-type-tag ${typeClass}">${art.type}</span>
+                </div>
+                <div class="rel-article-title">${art.title}</div>
+                <div class="rel-article-snippet">${art.snippet}</div>
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 6px;">
+                  <span style="font-size: 0.73rem; color: #718e84;">${art.date}</span>
+                  <a href="${art.link}" target="_blank" rel="noopener noreferrer" class="rel-article-link">
+                    Read Full Article <i data-lucide="external-link" style="width: 12px; height: 12px;"></i>
+                  </a>
+                </div>
+              </div>
             </div>
           `;
           relArticlesList.appendChild(card);
@@ -592,15 +741,102 @@ document.addEventListener("DOMContentLoaded", () => {
       }
     }
 
+    // =========================================================================
+    // COMMON: ACCREDITED RELATED VIDEO BROADCASTS & FACT-CHECK STREAMS
+    // =========================================================================
+    const relVideosSection = document.getElementById("relatedVideosSection");
+    const relVideosList = document.getElementById("relatedVideosList");
+    const videoPlayerContainer = document.getElementById("videoPlayerContainer");
+    const activeVideoIframe = document.getElementById("activeVideoIframe");
+    const activeVideoTitle = document.getElementById("activeVideoTitle");
+    const closeVideoPlayerBtn = document.getElementById("closeVideoPlayerBtn");
+
+    if (relVideosSection && relVideosList) {
+      if (result.related_videos && result.related_videos.length > 0) {
+        relVideosSection.style.display = "block";
+        relVideosList.innerHTML = "";
+
+        result.related_videos.forEach(vid => {
+          const vidCard = document.createElement("div");
+          vidCard.className = "video-card";
+          vidCard.innerHTML = `
+            <div class="video-card-thumb-wrap">
+              <img src="${vid.thumbnail}" alt="${vid.title}" onerror="this.onerror=null; this.src='https://images.unsplash.com/photo-1585829365295-ab7cd400c167?w=400&auto=format&fit=crop&q=80';" />
+              <div class="video-play-overlay">
+                <div class="video-play-btn-circle">
+                  <i data-lucide="play" style="width: 18px; height: 18px; fill: currentColor; stroke: currentColor;"></i>
+                </div>
+              </div>
+              <span class="video-duration-badge">${vid.duration}</span>
+            </div>
+            <div class="video-card-body">
+              <div class="video-card-channel-row">
+                <span class="video-channel-name">🔴 ${vid.channel}</span>
+                <span class="video-card-badge">${vid.badge}</span>
+              </div>
+              <div class="video-card-title">${vid.title}</div>
+              <div class="video-card-desc">${vid.description}</div>
+              <button type="button" class="video-watch-btn">
+                <i data-lucide="play-circle" style="width: 14px; height: 14px;"></i>
+                <span>Watch Broadcast</span>
+              </button>
+            </div>
+          `;
+
+          const playVideo = (e) => {
+            e.stopPropagation();
+            if (videoPlayerContainer && activeVideoIframe && activeVideoTitle) {
+              const url = vid.embed_url.includes("?") 
+                ? `${vid.embed_url}&autoplay=1` 
+                : `${vid.embed_url}?autoplay=1`;
+              activeVideoIframe.src = url;
+              activeVideoTitle.textContent = `Now Playing: ${vid.title} (${vid.channel})`;
+              const extBtn = document.getElementById("activeVideoExternalBtn");
+              if (extBtn && vid.watch_url) {
+                extBtn.href = vid.watch_url;
+              }
+              videoPlayerContainer.style.display = "block";
+              videoPlayerContainer.scrollIntoView({ behavior: "smooth", block: "nearest" });
+            }
+          };
+
+          vidCard.addEventListener("click", playVideo);
+          relVideosList.appendChild(vidCard);
+        });
+
+        if (closeVideoPlayerBtn) {
+          closeVideoPlayerBtn.onclick = () => {
+            if (activeVideoIframe) activeVideoIframe.src = "";
+            if (videoPlayerContainer) videoPlayerContainer.style.display = "none";
+          };
+        }
+      } else {
+        relVideosSection.style.display = "none";
+        if (videoPlayerContainer) videoPlayerContainer.style.display = "none";
+      }
+    }
+
     cleanedTokensEl.textContent = result.cleaned_text || "(No tokens after stopword removal)";
     modalOverlay.classList.add("active");
     if (window.lucide) lucide.createIcons();
   }
 
-  // Modal Close
-  modalCloseBtn.addEventListener("click", () => modalOverlay.classList.remove("active"));
+  // Modal Close & Video Pause
+  modalCloseBtn.addEventListener("click", () => {
+    const iframe = document.getElementById("activeVideoIframe");
+    if (iframe) iframe.src = "";
+    const box = document.getElementById("videoPlayerContainer");
+    if (box) box.style.display = "none";
+    modalOverlay.classList.remove("active");
+  });
   modalOverlay.addEventListener("click", (e) => {
-    if (e.target === modalOverlay) modalOverlay.classList.remove("active");
+    if (e.target === modalOverlay) {
+      const iframe = document.getElementById("activeVideoIframe");
+      if (iframe) iframe.src = "";
+      const box = document.getElementById("videoPlayerContainer");
+      if (box) box.style.display = "none";
+      modalOverlay.classList.remove("active");
+    }
   });
 
   // History Helper
@@ -626,6 +862,7 @@ document.addEventListener("DOMContentLoaded", () => {
       document.querySelectorAll(".filter-pill").forEach(p => p.classList.remove("active"));
       pill.classList.add("active");
       currentRegionFilter = pill.getAttribute("data-filter");
+      currentLiveNewsLimit = 12;
       renderFilteredLiveNews();
     });
   });
@@ -635,6 +872,7 @@ document.addEventListener("DOMContentLoaded", () => {
   if (categorySelect) {
     categorySelect.addEventListener("change", (e) => {
       currentCategoryFilter = e.target.value;
+      currentLiveNewsLimit = 12;
       renderFilteredLiveNews();
     });
   }
@@ -675,6 +913,8 @@ document.addEventListener("DOMContentLoaded", () => {
         showHistoryView(nav);
       } else if (target === "about") {
         showAboutView(nav);
+      } else if (target === "karnataka-news") {
+        showKarnatakaNewsView(nav);
       } else if (target === "live-news") {
         document.querySelectorAll(".nav-item").forEach(n => n.classList.remove("active"));
         nav.classList.add("active");
@@ -1589,8 +1829,9 @@ document.addEventListener("DOMContentLoaded", () => {
               <iframe 
                 id="tvPlayerIframe" 
                 class="tv-player-iframe" 
-                src="https://www.youtube-nocookie.com/embed/9Auq9mYxFEE?autoplay=1&mute=1" 
+                src="https://www.youtube.com/embed/9Auq9mYxFEE?autoplay=1&mute=1&rel=0" 
                 title="Live TV News Stream" 
+                referrerpolicy="strict-origin-when-cross-origin"
                 allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" 
                 allowfullscreen>
               </iframe>
@@ -1741,6 +1982,212 @@ document.addEventListener("DOMContentLoaded", () => {
       `).join("");
       if (window.lucide) lucide.createIcons();
     }
+  }
+
+  // =========================================================================
+  // KARNATAKA NEWS & KANNADA LIVE TV CHANNELS HUB
+  // =========================================================================
+  async function showKarnatakaNewsView(nav) {
+    document.querySelectorAll(".nav-item").forEach(n => n.classList.remove("active"));
+    if (nav) nav.classList.add("active");
+
+    const container = document.getElementById("auxiliaryView");
+    document.getElementById("dashboardGrid").style.display = "none";
+    container.style.display = "block";
+
+    container.innerHTML = `
+      <div style="padding: 10px 36px 44px 36px;">
+        <!-- Karnataka State Header Banner -->
+        <div class="archive-hero-bar" style="background: linear-gradient(135deg, #7f1d1d 0%, #b91c1c 45%, #ca8a04 100%); border: 1px solid #facc15; color: #ffffff;">
+          <div>
+            <h2 style="color: #fef08a;">💛❤️ ಕರ್ನಾಟಕ ಸುದ್ದಿ &bull; Karnataka News & Kannada Live TV</h2>
+            <p style="color: #fffbeb;">Watch TV9 Kannada, Public TV, Suvarna News, News18 Kannada & live verified Karnataka dispatches from Deccan Herald, The Hindu, TOI, Indian Express & Hindustan Times.</p>
+          </div>
+          <div class="archive-stats-pill" style="background: rgba(254, 240, 138, 0.2); border-color: #fde047; color: #fef08a;">
+            8 Kannada TV Channels &bull; State Wire
+          </div>
+        </div>
+
+        <!-- Live Kannada TV Player + Channel Selector -->
+        <div class="tv-stage-grid" style="margin-bottom: 28px;">
+          <div class="tv-video-card">
+            <div class="tv-video-header">
+              <div class="tv-channel-active-info">
+                <div class="tv-channel-logo-icon" id="kaTvActiveLogo">💛</div>
+                <div>
+                  <div class="tv-channel-name" id="kaTvActiveName">TV9 Kannada Live</div>
+                  <div class="tv-channel-desc" id="kaTvActiveDesc">24/7 breaking Karnataka news, Bengaluru civic updates, and political debates in Kannada.</div>
+                </div>
+              </div>
+              <a href="https://tv9kannada.com/live-tv" target="_blank" rel="noopener noreferrer" class="filter-pill active" id="kaTvPortalBtn" style="padding: 7px 16px; font-size: 0.78rem; text-decoration: none; background: #ca8a04; border-color: #ca8a04;">
+                🌐 Official Live Portal &rarr;
+              </a>
+            </div>
+
+            <div class="tv-player-wrapper">
+              <iframe
+                id="kaTvPlayerIframe"
+                class="tv-player-iframe"
+                src="https://www.youtube.com/embed/bNyUyrR0PHo?rel=0"
+                title="Kannada Live TV News Stream"
+                referrerpolicy="strict-origin-when-cross-origin"
+                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+                allowfullscreen>
+              </iframe>
+            </div>
+          </div>
+
+          <div class="tv-channels-sidebar">
+            <div class="tv-sidebar-title">
+              <span>Kannada News Channels</span>
+              <span style="font-size: 0.72rem; color: #ca8a04; font-weight: 800;">KANNADA TV</span>
+            </div>
+            <div class="tv-channel-list" id="kaTvChannelList">
+              <div style="padding: 20px; text-align: center; color: #648177;">Loading Kannada TV channels...</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Direct Kannada TV Portals Row -->
+        <div style="margin-bottom: 30px;">
+          <h3 style="font-size: 1.02rem; font-weight: 800; color: #122c24; margin-bottom: 10px;">
+            📺 All Kannada Live TV Web Portals
+          </h3>
+          <div class="external-portals-grid" id="kaPortalsGrid"></div>
+        </div>
+
+        <!-- Real-Time Karnataka & Bengaluru Verified News Wire -->
+        <div class="content-card" style="width: 100%;">
+          <div class="card-header">
+            <div class="card-title-group">
+              <span class="card-icon live" style="background: #fef9c3; color: #ca8a04;">
+                <i data-lucide="map-pin" style="width: 22px; height: 22px;"></i>
+              </span>
+              <div class="card-title-text">
+                <h2>Karnataka &amp; Bengaluru Live News Wire</h2>
+                <p>Synchronized from The Hindu Karnataka, Times of India, Indian Express, Hindustan Times &amp; Google News &bull; <span id="kaSyncTime">Live</span></p>
+              </div>
+            </div>
+          </div>
+          <div class="news-list" id="kaArticlesContainer">
+            <div style="padding: 20px; text-align: center; color: #648177;">Loading Karnataka headlines...</div>
+          </div>
+        </div>
+      </div>
+    `;
+
+    if (window.lucide) lucide.createIcons();
+
+    try {
+      const res = await fetch("/api/karnataka-news");
+      const data = await res.json();
+      if (data.success) {
+        setupKarnatakaHub(data.kannada_channels || [], data.news || [], data.last_sync);
+      }
+    } catch (err) {
+      console.warn("Could not load Karnataka hub:", err);
+    }
+  }
+
+  function setupKarnatakaHub(channels, articles, lastSync) {
+    const syncEl = document.getElementById("kaSyncTime");
+    if (syncEl && lastSync) syncEl.textContent = `Updated ${lastSync}`;
+
+    const listEl = document.getElementById("kaTvChannelList");
+    const portalsEl = document.getElementById("kaPortalsGrid");
+    const iframe = document.getElementById("kaTvPlayerIframe");
+    const logoEl = document.getElementById("kaTvActiveLogo");
+    const nameEl = document.getElementById("kaTvActiveName");
+    const descEl = document.getElementById("kaTvActiveDesc");
+    const portalBtn = document.getElementById("kaTvPortalBtn");
+
+    function selectKaChannel(ch) {
+      if (iframe) iframe.src = ch.embed_url + (ch.embed_url.includes("?") ? "&autoplay=1" : "?autoplay=1");
+      if (logoEl) logoEl.textContent = ch.logo || "💛";
+      if (nameEl) nameEl.textContent = ch.name;
+      if (descEl) descEl.textContent = ch.latest_video_title ? `Now Playing: ${ch.latest_video_title}` : (ch.description || ch.network);
+      if (portalBtn) {
+        portalBtn.href = ch.web_portal || "#";
+        portalBtn.innerHTML = `🌐 Open ${ch.name} Portal &rarr;`;
+      }
+      if (listEl) {
+        listEl.querySelectorAll(".tv-channel-item").forEach(item => {
+          item.classList.toggle("active", item.getAttribute("data-channel-id") === ch.id);
+        });
+      }
+    }
+
+    if (channels.length > 0) {
+      selectKaChannel(channels[0]);
+    }
+
+    if (listEl) {
+      listEl.innerHTML = channels.map((ch, idx) => `
+        <div class="tv-channel-item ${idx === 0 ? 'active' : ''}" data-channel-id="${ch.id}">
+          <div class="tv-item-logo" style="color: ${ch.color || '#ca8a04'};">${ch.logo}</div>
+          <div class="tv-item-details">
+            <div class="tv-item-title">${ch.name}</div>
+            <div class="tv-item-region">${ch.network} &bull; ${ch.language}</div>
+          </div>
+          <span class="tv-live-pill">LIVE</span>
+        </div>
+      `).join("");
+
+      listEl.querySelectorAll(".tv-channel-item").forEach(item => {
+        item.addEventListener("click", () => {
+          const cid = item.getAttribute("data-channel-id");
+          const found = channels.find(c => c.id === cid);
+          if (found) selectKaChannel(found);
+        });
+      });
+    }
+
+    if (portalsEl) {
+      portalsEl.innerHTML = channels.map(ch => `
+        <a href="${ch.web_portal}" target="_blank" rel="noopener noreferrer" class="portal-card">
+          <div class="portal-card-info">
+            <span style="font-size: 1.4rem;">${ch.logo}</span>
+            <div>
+              <div class="portal-name">${ch.name}</div>
+              <div class="portal-sub">${ch.network} &bull; Kannada Live TV</div>
+            </div>
+          </div>
+          <i data-lucide="external-link" style="width: 16px; height: 16px; color: #76978c;"></i>
+        </a>
+      `).join("");
+    }
+
+    const artContainer = document.getElementById("kaArticlesContainer");
+    if (artContainer) {
+      if (!articles || articles.length === 0) {
+        artContainer.innerHTML = `<div style="padding: 20px; text-align: center; color: #648177;">No Karnataka headlines synced yet. Click Live Sync to refresh.</div>`;
+      } else {
+        artContainer.innerHTML = "";
+        articles.forEach(item => {
+          const div = document.createElement("div");
+          div.className = "news-item";
+          const imgUrl = item.image || "https://images.unsplash.com/photo-1596176530529-78163a4f7af2?w=200&auto=format&fit=crop&q=80";
+          div.innerHTML = `
+            <div class="news-thumbnail">
+              <img src="${imgUrl}" alt="Karnataka News" onerror="this.onerror=null; this.src='https://images.unsplash.com/photo-1596176530529-78163a4f7af2?w=200&auto=format&fit=crop&q=80';" />
+            </div>
+            <div class="news-details">
+              <span class="tag-badge" style="background: #fef9c3; color: #854d0e;">• ${item.category || 'Karnataka'}</span>
+              <div class="news-title">${item.title}</div>
+              <div class="news-meta">${item.source} &bull; ${item.time || 'Live'} &bull; Karnataka</div>
+            </div>
+            <i data-lucide="chevron-right" class="chevron-icon" style="width: 18px; height: 18px;"></i>
+          `;
+          div.addEventListener("click", () => {
+            searchInput.value = item.title;
+            executeAnalysis(`${item.title}\n${item.summary || item.title}`);
+          });
+          artContainer.appendChild(div);
+        });
+      }
+    }
+
+    if (window.lucide) lucide.createIcons();
   }
 
 });

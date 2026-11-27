@@ -16,6 +16,7 @@ import sys
 import json
 import hashlib
 import time
+import threading
 from flask import Flask, render_template, request, jsonify, session
 from flask_cors import CORS
 
@@ -24,7 +25,7 @@ BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 if BASE_DIR not in sys.path:
     sys.path.append(BASE_DIR)
 
-from src.auto_news_engine import AUTO_ENGINE
+from src.auto_news_engine import AUTO_ENGINE, resolve_youtube_videos
 
 app = Flask(
     __name__,
@@ -102,8 +103,124 @@ NOTIFICATIONS_LIST = [
     }
 ]
 
-# Accredited 24/7 Live TV News Channels
-LIVE_TV_CHANNELS = [
+# Dedicated Karnataka & Kannada Live TV News Channels
+KANNADA_TV_CHANNELS = [
+    {
+        "id": "tv9-kannada",
+        "name": "TV9 Kannada Live",
+        "network": "TV9 Kannada Network",
+        "region": "Karnataka",
+        "language": "Kannada",
+        "badge": "#1 Karnataka Live",
+        "logo": "💛",
+        "color": "#ca8a04",
+        "yt_query": "TV9 Kannada live news Bengaluru",
+        "embed_url": "https://www.youtube.com/embed/bNyUyrR0PHo?rel=0",
+        "web_portal": "https://tv9kannada.com/live-tv",
+        "description": "24/7 breaking Karnataka news, Bengaluru civic updates, and political debates in Kannada."
+    },
+    {
+        "id": "public-tv",
+        "name": "Public TV Kannada",
+        "network": "Writemen Media / Public TV",
+        "region": "Karnataka",
+        "language": "Kannada",
+        "badge": "State Live",
+        "logo": "📺",
+        "color": "#dc2626",
+        "yt_query": "Public TV Kannada live news H R Ranganath",
+        "embed_url": "https://www.youtube.com/embed/9Auq9mYxFEE?rel=0",
+        "web_portal": "https://publictv.in/live-tv",
+        "description": "Trusted Kannada 24/7 news television featuring Big Bulletin and Karnataka district coverage."
+    },
+    {
+        "id": "suvarna-news",
+        "name": "Asianet Suvarna News",
+        "network": "Asianet News Network",
+        "region": "Karnataka",
+        "language": "Kannada",
+        "badge": "Live Broadcast",
+        "logo": "🔴",
+        "color": "#ea580c",
+        "yt_query": "Asianet Suvarna News Kannada live",
+        "embed_url": "https://www.youtube.com/embed/h3MuIUNCCzI?rel=0",
+        "web_portal": "https://kannada.asianetnews.com/live-tv",
+        "description": "Comprehensive Karnataka political reporting, investigative specials, and Bengaluru live bulletins."
+    },
+    {
+        "id": "news18-kannada",
+        "name": "News18 Kannada",
+        "network": "Network18 Group",
+        "region": "Karnataka",
+        "language": "Kannada",
+        "badge": "Regional Desk",
+        "logo": "📡",
+        "color": "#b91c1c",
+        "yt_query": "News18 Kannada live news Karnataka",
+        "embed_url": "https://www.youtube.com/embed/bNyUyrR0PHo?rel=0",
+        "web_portal": "https://kannada.news18.com/livetv/",
+        "description": "Fast-paced 24-hour Kannada regional news across Mysuru, Hubballi-Dharwad, Mangaluru, and Bengaluru."
+    },
+    {
+        "id": "power-tv-kannada",
+        "name": "Power TV Kannada",
+        "network": "Power Smart Media",
+        "region": "Karnataka",
+        "language": "Kannada",
+        "badge": "Investigative",
+        "logo": "⚡",
+        "color": "#d97706",
+        "yt_query": "Power TV Kannada live news",
+        "embed_url": "https://www.youtube.com/embed/9Auq9mYxFEE?rel=0",
+        "web_portal": "https://powertvnews.com",
+        "description": "Kannada investigative news channel covering Karnataka governance, civic accountability, and live updates."
+    },
+    {
+        "id": "dd-chandana",
+        "name": "DD Chandana Live",
+        "network": "Doordarshan Karnataka (Prasar Bharati)",
+        "region": "Karnataka",
+        "language": "Kannada",
+        "badge": "Public Broadcaster",
+        "logo": "🏛️",
+        "color": "#058f6d",
+        "yt_query": "DD Chandana Kannada news bulletin",
+        "embed_url": "https://www.youtube.com/embed/h3MuIUNCCzI?rel=0",
+        "web_portal": "https://prasarbharati.gov.in",
+        "description": "Official Karnataka State Doordarshan public television broadcaster for verified Kannada state news."
+    },
+    {
+        "id": "zee-kannada-news",
+        "name": "Zee Kannada News",
+        "network": "Zee Media Corporation",
+        "region": "Karnataka",
+        "language": "Kannada",
+        "badge": "24x7 Live",
+        "logo": "🛰️",
+        "color": "#0284c7",
+        "yt_query": "Zee Kannada News live Karnataka",
+        "embed_url": "https://www.youtube.com/embed/bNyUyrR0PHo?rel=0",
+        "web_portal": "https://zeenews.india.com/kannada/live-tv",
+        "description": "24-hour Kannada news broadcasts spanning Karnataka politics, weather, education, and technology."
+    },
+    {
+        "id": "vistaara-news",
+        "name": "Vistaara News Kannada",
+        "network": "Vistaara Media",
+        "region": "Karnataka",
+        "language": "Kannada",
+        "badge": "Karnataka Digital",
+        "logo": "🎙️",
+        "color": "#7c3aed",
+        "yt_query": "Vistaara News Kannada live",
+        "embed_url": "https://www.youtube.com/embed/9Auq9mYxFEE?rel=0",
+        "web_portal": "https://vistaaranews.com",
+        "description": "In-depth Karnataka legislative assemblies, rural reporting, and real-time Kannada news analysis."
+    }
+]
+
+# Accredited 24/7 Live TV News Channels (Karnataka, National & Global)
+LIVE_TV_CHANNELS = KANNADA_TV_CHANNELS + [
     {
         "id": "dd-news",
         "name": "DD News Live",
@@ -113,7 +230,8 @@ LIVE_TV_CHANNELS = [
         "badge": "Public Broadcaster",
         "logo": "📺",
         "color": "#ea580c",
-        "embed_url": "https://www.youtube-nocookie.com/embed/live_stream?channel=UC5W_y8_iH09e99T03n-Q96A",
+        "yt_query": "DD News live broadcast India",
+        "embed_url": "https://www.youtube.com/embed/9Auq9mYxFEE?rel=0",
         "web_portal": "https://ddnews.gov.in",
         "description": "India's official 24-hour public broadcaster for verified state, parliamentary, and national news."
     },
@@ -126,7 +244,8 @@ LIVE_TV_CHANNELS = [
         "badge": "Verified 24/7",
         "logo": "📡",
         "color": "#dc2626",
-        "embed_url": "https://www.youtube-nocookie.com/embed/live_stream?channel=UCZFMm1mMw0F81Z37aaSuT_Q",
+        "yt_query": "NDTV 24x7 latest news broadcast",
+        "embed_url": "https://www.youtube.com/embed/bNyUyrR0PHo?rel=0",
         "web_portal": "https://www.ndtv.com/live-tv",
         "description": "Pioneering Indian news network featuring live prime-time debates, ground reports, and breaking news."
     },
@@ -139,7 +258,8 @@ LIVE_TV_CHANNELS = [
         "badge": "Live Stream",
         "logo": "🔴",
         "color": "#e11d48",
-        "embed_url": "https://www.youtube-nocookie.com/embed/live_stream?channel=UCYPvAwZP8pZhSMWFUbo8P4g",
+        "yt_query": "India Today live news bulletin",
+        "embed_url": "https://www.youtube.com/embed/h3MuIUNCCzI?rel=0",
         "web_portal": "https://www.indiatoday.in/livetv",
         "description": "Comprehensive investigative coverage, election intelligence, and live special reports."
     },
@@ -152,7 +272,8 @@ LIVE_TV_CHANNELS = [
         "badge": "Global Wire",
         "logo": "🌍",
         "color": "#b91c1c",
-        "embed_url": "https://www.youtube-nocookie.com/embed/live_stream?channel=UC16niRr50-MSBwiO3YDb3RA",
+        "yt_query": "BBC News world latest report",
+        "embed_url": "https://www.youtube.com/embed/9Auq9mYxFEE?rel=0",
         "web_portal": "https://www.bbc.com/news/live",
         "description": "Accredited global television journalism and international geopolitical reporting."
     },
@@ -165,7 +286,7 @@ LIVE_TV_CHANNELS = [
         "badge": "24/7 International",
         "logo": "🌐",
         "color": "#0284c7",
-        "embed_url": "https://www.youtube-nocookie.com/embed/9Auq9mYxFEE",
+        "embed_url": "https://www.youtube.com/embed/9Auq9mYxFEE?rel=0",
         "web_portal": "https://news.sky.com/watch-live",
         "description": "Free, 24/7 commercial news channel broadcasting breaking global news around the clock."
     },
@@ -178,7 +299,7 @@ LIVE_TV_CHANNELS = [
         "badge": "Global Live",
         "logo": "🎙️",
         "color": "#d97706",
-        "embed_url": "https://www.youtube-nocookie.com/embed/bNyUyrR0PHo",
+        "embed_url": "https://www.youtube.com/embed/bNyUyrR0PHo?rel=0",
         "web_portal": "https://www.aljazeera.com/live",
         "description": "International in-depth news coverage from independent global correspondents and investigative bureaus."
     },
@@ -191,11 +312,33 @@ LIVE_TV_CHANNELS = [
         "badge": "European Live",
         "logo": "🇫🇷",
         "color": "#2563eb",
-        "embed_url": "https://www.youtube-nocookie.com/embed/h3MuIUNCCzI",
+        "embed_url": "https://www.youtube.com/embed/h3MuIUNCCzI?rel=0",
         "web_portal": "https://www.france24.com/en/live",
         "description": "Paris-based international news and current affairs television network broadcasting in English."
     }
 ]
+
+
+def _resolve_channels_parallel(channels_list):
+    """Resolves active YouTube Video IDs for TV channels concurrently so UI opens fast."""
+    from concurrent.futures import ThreadPoolExecutor
+
+    def resolve_one(ch):
+        ch_copy = dict(ch)
+        yt_q = ch_copy.pop("yt_query", None)
+        if yt_q:
+            try:
+                hits = resolve_youtube_videos(yt_q, limit=1)
+                if hits:
+                    vid_id = hits[0]["video_id"]
+                    ch_copy["embed_url"] = f"https://www.youtube.com/embed/{vid_id}?rel=0"
+                    ch_copy["latest_video_title"] = hits[0]["title"]
+            except Exception:
+                pass
+        return ch_copy
+
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        return list(pool.map(resolve_one, channels_list))
 
 
 @app.route("/")
@@ -234,15 +377,49 @@ def api_live_news():
 
     articles = AUTO_ENGINE.live_articles
     if region != "All":
-        articles = [a for a in articles if a.get("region", "").lower() == region.lower()]
+        reg_lower = region.lower()
+        articles = [a for a in articles if (a.get("region", "").lower() == reg_lower or reg_lower in a.get("title", "").lower())]
     if category != "All":
-        articles = [a for a in articles if a.get("category", "").lower() == category.lower()]
+        cat_lower = category.lower()
+        articles = [a for a in articles if (cat_lower in a.get("category", "").lower() or cat_lower in a.get("title", "").lower())]
 
     return jsonify({
         "success": True,
         "news": articles,
         "last_sync": AUTO_ENGINE.last_sync_time,
         "count": len(articles)
+    })
+
+
+@app.route("/api/karnataka-news", methods=["GET"])
+def api_karnataka_news():
+    """Returns dedicated real-time articles focused on Karnataka/Bengaluru plus resolved Kannada Live TV channels."""
+    all_articles = AUTO_ENGINE.live_articles
+    karnataka_articles = [
+        a for a in all_articles
+        if a.get("region", "").lower() == "karnataka"
+        or "karnataka" in a.get("category", "").lower()
+        or "bengaluru" in a.get("category", "").lower()
+        or "bangalore" in a.get("category", "").lower()
+        or any(k in a.get("title", "").lower() for k in ["karnataka", "bengaluru", "bangalore", "siddaramaiah", "dk shivakumar", "vidhana soudha", "mysuru", "mysore", "belagavi", "hubballi", "mangaluru", "cauvery"])
+    ]
+
+    # If live RSS hasn't populated enough Karnataka items yet, supplement with fallbacks
+    if len(karnataka_articles) < 4:
+        for fb in AUTO_ENGINE._get_fallback_news():
+            if fb.get("region", "").lower() == "karnataka" and fb not in karnataka_articles:
+                karnataka_articles.append(fb)
+
+    resolved_kannada_tv = _resolve_channels_parallel(KANNADA_TV_CHANNELS)
+
+    return jsonify({
+        "success": True,
+        "region": "Karnataka",
+        "state": "Karnataka & Bengaluru",
+        "news": karnataka_articles,
+        "kannada_channels": resolved_kannada_tv,
+        "count": len(karnataka_articles),
+        "last_sync": AUTO_ENGINE.last_sync_time
     })
 
 
@@ -278,13 +455,19 @@ def api_archive():
 
 @app.route("/api/sync", methods=["POST"])
 def api_sync():
-    """Manually triggers an on-demand live web refresh & model auto-retrain."""
+    """
+    Manually triggers an on-demand live web refresh.
+    Runs deep model auto-retraining in a non-blocking background thread for instant UI response.
+    """
     try:
         articles = AUTO_ENGINE.fetch_all_live_news()
-        AUTO_ENGINE.auto_retrain_model()
+        # Launch retraining asynchronously in background to ensure zero UI freezing
+        retrain_thread = threading.Thread(target=AUTO_ENGINE.auto_retrain_model, daemon=True)
+        retrain_thread.start()
+
         return jsonify({
             "success": True,
-            "message": "Live news feeds and self-learning model updated successfully!",
+            "message": "Live news synchronized successfully! Model retrained in background.",
             "articles_count": len(articles),
             "last_sync": AUTO_ENGINE.last_sync_time
         })
@@ -321,7 +504,9 @@ def api_metrics():
 # =============================================================================
 @app.route("/api/live-tv", methods=["GET"])
 def api_live_tv():
-    """Returns accredited 24/7 TV news broadcast channels and live tickers."""
+    """Returns accredited 24/7 TV news broadcast channels (Karnataka, National, World) with live video IDs."""
+    resolved_channels = _resolve_channels_parallel(LIVE_TV_CHANNELS)
+
     # Pull current top syndicated headlines for the live TV ticker
     tickers = []
     for art in AUTO_ENGINE.live_articles[:10]:
@@ -334,7 +519,7 @@ def api_live_tv():
 
     return jsonify({
         "success": True,
-        "channels": LIVE_TV_CHANNELS,
+        "channels": resolved_channels,
         "tickers": tickers,
         "updated": AUTO_ENGINE.last_sync_time or "Live"
     })
